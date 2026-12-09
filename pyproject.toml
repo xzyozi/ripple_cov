@@ -10,6 +10,9 @@ description = "Find untested functions in the blast radius of a change, using gi
 readme = "README.md"
 requires-python = ">=3.10"
 
+[project.scripts]
+ripple-cov = "ripple_cov.cli:main"
+
 # 必須のパッケージ
 dependencies = [
     # 例: "requests>=2.31.0",
@@ -102,6 +105,7 @@ exclude = [
 # ==========================================
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 python_files = ["test_*.py"]
 addopts = "-v --tb=short"
 #
