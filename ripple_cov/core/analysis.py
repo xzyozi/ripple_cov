@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from ripple_cov.core.coverage import compute_coverage, index_coverage
-from ripple_cov.core.risk import Candidate, rank_candidates
+from ripple_cov.core.risk import Candidate, build_entries, score_candidates
 from ripple_cov.core.seed import find_seeds
+from ripple_cov.core.subgraph import extract_subgraph
 from ripple_cov.core.trace import fan_in_counts, trace_callers
 from ripple_cov.ir import (
     ChangeRange,
@@ -55,7 +56,9 @@ def analyze(
         )
 
     unknown_count = sum(1 for candidate in candidates if candidate.coverage.cov_unknown)
-    entries = rank_candidates(candidates, top_n, exclude_unknown)
+    scored = score_candidates(candidates)
+    entries = build_entries(scored, top_n, exclude_unknown)
+    subgraph = extract_subgraph(scored, entries, edges, edges_mode)
     summary = RunSummary(
         seeds=tuple(seeds),
         reached_count=len(candidates),
@@ -67,4 +70,4 @@ def analyze(
         max_depth=max_depth,
         top_n=top_n,
     )
-    return RunResult(tuple(entries), summary)
+    return RunResult(tuple(entries), summary, subgraph)

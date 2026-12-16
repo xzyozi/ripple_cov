@@ -30,6 +30,16 @@ def _select(edges: Iterable[DependencyEdge], mode: EdgesMode) -> list[Dependency
     return list(edges)
 
 
+def edge_confidences(edges: Iterable[DependencyEdge], mode: EdgesMode) -> dict[tuple[str, str], Confidence]:
+    """（呼ぶ側, 呼ばれる側）ごとの信頼度。探索に使う辺のうち direct があれば direct、なければ heuristic。"""
+    result: dict[tuple[str, str], Confidence] = {}
+    for edge in _select(edges, mode):
+        key = (edge.src_id, edge.dst_id)
+        if result.get(key) is not Confidence.DIRECT:
+            result[key] = edge.confidence
+    return result
+
+
 def fan_in_counts(edges: Iterable[DependencyEdge], mode: EdgesMode) -> dict[str, int]:
     """各関数の直接の呼び出し元の数。重複は1つと数え、自己再帰は除く。"""
     callers: dict[str, set[str]] = {}

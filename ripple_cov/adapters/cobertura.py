@@ -10,17 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
+from ripple_cov.adapters._paths import to_repo_relative
 from ripple_cov.errors import CoverageError
 from ripple_cov.ir import LineCoverage
-
-
-def _to_repo_relative(candidate: Path, repo_root: Path) -> str | None:
-    """候補のパスが repo_root の中にあれば、`/` 区切りの相対パスを返す。"""
-    try:
-        resolved = candidate.resolve()
-        return resolved.relative_to(repo_root).as_posix()
-    except (ValueError, OSError):
-        return None
 
 
 def _resolve_file(filename: str, sources: list[str], repo_root: Path) -> str | None:
@@ -34,7 +26,7 @@ def _resolve_file(filename: str, sources: list[str], repo_root: Path) -> str | N
         candidates.append(Path(source) / filename)
     candidates.append(repo_root / filename)
     for candidate in candidates:
-        relative = _to_repo_relative(candidate, repo_root)
+        relative = to_repo_relative(candidate, repo_root)
         if relative is not None and (repo_root / relative).is_file():
             return relative
     return None

@@ -41,7 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="変更の波及先にある未テスト関数を、リスクの高い順に示します。出力は確認すべき候補で、品質の保証ではありません。",
     )
     parser.add_argument("--version", action="version", version=f"ripple-cov {__version__}")
-    parser.add_argument("--coverage", required=True, metavar="PATH", help="Cobertura XML のパス")
+    parser.add_argument(
+        "--coverage",
+        required=True,
+        metavar="PATH",
+        help="カバレッジレポート（Cobertura XML または LCOV。形式は中身で判定）",
+    )
     parser.add_argument("--repo", metavar="PATH", help="解析対象のリポジトリ（既定: 現在のディレクトリの Git ルート）")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--base", metavar="REV", help="比較するリビジョン（既定: HEAD）")
@@ -55,6 +60,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="使う辺。direct は direct の辺だけ、all は heuristic を含める（既定: all）",
     )
     parser.add_argument("--exclude-unknown", action="store_true", help="カバレッジ情報が無い関数を順位表から外す")
+    parser.add_argument(
+        "--html",
+        metavar="PATH",
+        help="影響サブグラフを単一の HTML として書き込むパス（既存のファイルは上書き）",
+    )
     return parser
 
 
@@ -75,6 +85,31 @@ def _git_toplevel(start: Path) -> Path:
     return Path(text) if text else start
 
 
+def _same_file(left: Path, right: Path) -> bool:
+    """2つのパスが同じファイルを指すか。存在しなければ、解決したパスの一致で比べる。"""
+    try:
+        if left.exists() and right.exists():
+            return left.samefile(right)
+        return left.resolve() == right.resolve()
+    except OSError:
+        return False
+
+
+def _resolve_html_path(args: argparse.Namespace) -> Path | None:
+    """`--html` の制約を検証する（E-001）。"""
+    if args.html is None:
+        return None
+    html_path = Path(args.html)
+    if html_path.is_dir():
+        raise UsageError(f"--html は既存のディレクトリを指定できません: {args.html}")
+    if not html_path.resolve().parent.is_dir():
+        raise UsageError(f"--html の親ディレクトリが存在しません: {args.html}")
+    for other, name in ((args.coverage, "--coverage"), (args.diff_file, "--diff-file")):
+        if other is not None and _same_file(html_path, Path(other)):
+            raise UsageError(f"--html は {name} と同じファイルを指定できません: {args.html}")
+    return html_path
+
+
 def _resolve_options(args: argparse.Namespace) -> RunOptions:
     if args.repo is not None:
         repo_root = Path(args.repo)
@@ -82,6 +117,7 @@ def _resolve_options(args: argparse.Namespace) -> RunOptions:
             raise UsageError(f"--repo はディレクトリを指定してください: {args.repo}")
     else:
         repo_root = _git_toplevel(Path.cwd())
+    html_path = _resolve_html_path(args)
     return RunOptions(
         repo_root=repo_root.resolve(),
         base=args.base if args.base is not None else (None if args.diff_file is not None else "HEAD"),
@@ -91,6 +127,7 @@ def _resolve_options(args: argparse.Namespace) -> RunOptions:
         max_depth=args.max_depth,
         edges=EdgesMode(args.edges),
         exclude_unknown=args.exclude_unknown,
+        html_path=html_path,
     )
 
 
