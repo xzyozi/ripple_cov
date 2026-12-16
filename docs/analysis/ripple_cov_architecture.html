@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ripple_cov 全体アーキテクチャ（案）</title>
+<style>
+/* report-base.css 版 2026-12-03 : HTMLレポート共通スタイル。単一ファイルにするため、全文を削らず・変えずに <style> へ貼り付けて使う。 */
+:root {
+  --c-primary: #1a3a6b;
+  --c-bg: #f4f6fa;
+  --c-text: #222;
+  --c-line: #d0d6e0;
+  --c-head: #e8eef8;
+  --c-win: #e3f5e6;
+  --c-muted: #666;
+  --c-a: #2e9e5b;
+  --c-b: #c0392b;
+  --c-c: #e08a1e;
+}
+body { font-family: "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--c-bg); color: var(--c-text); line-height: 1.7; }
+.report-header { background: var(--c-primary); color: #fff; padding: 28px 40px; }
+.report-header__title { margin: 0 0 6px; font-size: 26px; }
+.report-header__meta { margin: 0; opacity: .85; font-size: 14px; }
+.report-main { max-width: 1000px; margin: 24px auto; padding: 0 20px 40px; }
+.section { background: #fff; border-radius: 8px; padding: 20px 28px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
+.section__title { border-left: 5px solid var(--c-primary); padding-left: 10px; font-size: 20px; margin-top: 0; }
+.section__sub { font-size: 16px; margin: 18px 0 6px; }
+.table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 10px 0; }
+.table th, .table td { border: 1px solid var(--c-line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.table th { background: var(--c-head); }
+.table__num { text-align: right; white-space: nowrap; }
+.table__win { background: var(--c-win); font-weight: bold; }
+.note { font-size: 12px; color: var(--c-muted); }
+.cards { display: flex; gap: 14px; flex-wrap: wrap; }
+.card { flex: 1 1 260px; border: 1px solid var(--c-line); border-radius: 8px; padding: 14px 16px; border-top: 5px solid var(--c-primary); }
+.card__title { margin: 0 0 6px; }
+.card--a { border-top-color: var(--c-a); }
+.card--b { border-top-color: var(--c-b); }
+.card--c { border-top-color: var(--c-c); }
+.bar { background: #dde3ee; border-radius: 4px; height: 18px; margin: 3px 0 10px; }
+.bar__fill { display: block; height: 100%; border-radius: 4px; background: var(--c-primary); color: #fff; font-size: 12px; padding-left: 6px; line-height: 18px; white-space: nowrap; }
+.callout { background: #fff8e5; border-left: 5px solid var(--c-c); padding: 8px 14px; margin: 10px 0; font-size: 14px; }
+.list { margin: 6px 0; }
+
+/* code: コード、ファイル名、列名などの表記。表の中では長い名前を折り返す */
+code { font-family: Consolas, "MS Gothic", monospace; font-size: 90%; background: #eef1f6; padding: 0 4px; border-radius: 3px; }
+.table code { overflow-wrap: anywhere; }
+
+/* toc: 目次。長いレポート（節が5つ以上）で使う */
+.toc { display: flex; gap: 6px 16px; flex-wrap: wrap; background: #fff; border-radius: 8px; padding: 10px 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .1); font-size: 14px; }
+.toc a { color: var(--c-primary); text-decoration: none; }
+
+/* badge: 状態・分類の表示。修飾子は色の調子だけを表し、意味はバッジの文字で書く（対応表は references/writing-rules.md）。
+   ok=完了・問題なし / ng=要対応 / warn=未決・未確認 / info=変更・置き換え / muted=対象外・任意・未着手。
+   背景色は、白文字とのコントラスト比を 4.5:1 以上にしている（ok 5.3、ng 5.4、warn 5.6、info 5.9、muted 5.4） */
+.badge { display: inline-block; font-size: 11px; font-weight: bold; padding: 1px 8px; border-radius: 10px; color: #fff; white-space: nowrap; vertical-align: middle; }
+.badge--ok { background: #1e7b46; }
+.badge--ng { background: var(--c-b); }
+.badge--warn { background: #a35200; }
+.badge--info { background: #8e44ad; }
+.badge--muted { background: #5f6b7d; }
+
+/* flow: 縦の処理フロー。修飾子を付けなければ ok にあたる。--ng / --warn / --muted は badge と同じ意味 */
+.flow { display: flex; flex-direction: column; }
+.flow__step { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--c-line); border-left: 6px solid var(--c-a); border-radius: 6px; padding: 10px 14px; background: #fff; }
+.flow__step--ng { border-left-color: var(--c-b); background: #fdf1f0; border-style: dashed; border-left-style: solid; }
+.flow__step--warn { border-left-color: var(--c-c); background: #fff8e5; }
+.flow__step--muted { border-left-color: #8a94a6; background: #f3f4f6; color: #555; }
+.flow__no { flex: 0 0 28px; height: 28px; border-radius: 50%; background: var(--c-primary); color: #fff; font-weight: bold; text-align: center; line-height: 28px; font-size: 14px; }
+.flow__body { flex: 1; font-size: 14px; }
+.flow__head { font-weight: bold; font-size: 15px; }
+.flow__src { font-size: 12px; color: var(--c-muted); }
+.flow__arrow { text-align: center; color: var(--c-primary); font-size: 18px; line-height: 22px; }
+
+/* pipe: 横のつながり（ツール → DB → 後続処理など） */
+.pipe { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.pipe__box { flex: 1 1 150px; border: 2px solid var(--c-primary); border-radius: 8px; padding: 10px 12px; font-size: 13px; background: #fff; }
+.pipe__box--a { border-color: var(--c-a); background: #f1faf4; }
+.pipe__box--db { border-color: #5b6b8a; background: #f2f4f8; }
+.pipe__title { font-weight: bold; font-size: 14px; margin-bottom: 4px; }
+.pipe__arrow { align-self: center; font-size: 22px; color: var(--c-primary); }
+
+/* diagram: インラインSVGの構成図。色は node--a/b/c/base で塗り分け、legend で説明する */
+.diagram { width: 100%; height: auto; display: block; }
+.diagram__node--a { fill: #e6f4ea; stroke: var(--c-a); }
+.diagram__node--b { fill: #fdecea; stroke: var(--c-b); }
+.diagram__node--c { fill: #fff4e2; stroke: var(--c-c); }
+.diagram__node--base { fill: var(--c-head); stroke: var(--c-primary); }
+.diagram__label { font-size: 15px; font-weight: bold; fill: #222; }
+.diagram__small { font-size: 12px; fill: #555; }
+.diagram__layer { font-size: 13px; font-weight: bold; fill: var(--c-muted); }
+.diagram__edge { stroke: #8a94a6; stroke-width: 1.8; fill: none; marker-end: url(#arrow); }
+.diagram__edge--a { stroke: var(--c-a); }
+.diagram__edge--dash { stroke: var(--c-b); stroke-dasharray: 6 4; }
+.diagram__edge-label { font-size: 12px; fill: #333; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; margin-top: 8px; }
+.legend__item { display: flex; align-items: center; gap: 6px; }
+.legend__swatch { width: 16px; height: 12px; border: 1px solid #999; display: inline-block; }
+
+/* question: 壁打ちの質問・推奨回答・決定 */
+.question { border: 1px solid var(--c-line); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+.question--current { border: 2px solid var(--c-c); }
+.question__title { margin: 0 0 6px; font-size: 16px; }
+.question__rec { background: #f3faf5; border-left: 4px solid var(--c-a); padding: 6px 12px; margin: 6px 0; }
+
+/* matrix: 対応表（行 × 列の ●）。table と併用する */
+.matrix td, .matrix th { text-align: center; }
+.matrix td:first-child, .matrix th:first-child { text-align: left; }
+.matrix__on { background: var(--c-win); font-weight: bold; }
+.tag { display: inline-block; font-size: 12px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--c-line); margin-right: 4px; }
+.tag--a { background: #e6f4ea; }
+.tag--b { background: #fdecea; }
+.tag--c { background: #fff4e2; }
+
+/* parts: 値の分解（IDやコードを構成要素に分けて説明）。変わる部分は --dyn */
+.parts { display: flex; gap: 4px; flex-wrap: wrap; align-items: stretch; margin: 10px 0; }
+.parts__cell { border: 2px solid var(--c-primary); border-radius: 6px; padding: 6px 10px; text-align: center; font-size: 13px; background: #fff; min-width: 90px; }
+.parts__cell--dyn { border-color: var(--c-b); background: #fdf1f0; }
+.parts__val { font-family: Consolas, "MS Gothic", monospace; font-size: 18px; font-weight: bold; }
+.parts__lbl { font-size: 12px; color: var(--c-muted); }
+
+/* 印刷: 目次を消す。分割を避けるのは小さい単位だけにする（長い節を丸ごと次のページへ送らないため）。
+   ブラウザは既定で背景色を印刷しないので、背景色で意味を出す部品は色を残す */
+@media print {
+  body { background: #fff; }
+  .toc { display: none; }
+  .section { box-shadow: none; }
+  .section__title, .section__sub { break-after: avoid; }
+  .card, .callout, .flow__step, .question, .diagram, .table tr { break-inside: avoid; }
+  .badge, .bar, .bar__fill, .flow__no, .legend__swatch, .matrix__on, .table__win, .tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* このレポート固有 */
+.diagram__node--white { fill: #fff; stroke: var(--c-primary); }
+</style>
+</head>
+<body>
+<header class="report-header">
+  <h1 class="report-header__title">ripple_cov 全体アーキテクチャ（案）</h1>
+  <p class="report-header__meta">対象: ripple_cov Phase 1 ｜ 作成日: 2026-12-07 ｜ 更新日: 2026-12-07 ｜ 情報時点: 2026-12-07</p>
+</header>
+<main class="report-main">
+
+<nav class="toc">
+  <a href="#s1">1. 結論</a><a href="#s2">2. 構成図</a><a href="#s3">3. 処理の流れ</a><a href="#s4">4. 部品の責務</a><a href="#s5">5. 拡張のしやすさ</a><a href="#s6">6. 決定状況と未決事項</a><a href="#s7">7. 根拠</a><a href="#s8">8. 出典</a>
+</nav>
+
+<section class="section" id="s1">
+  <h2 class="section__title">1. 結論</h2>
+  <ul class="list">
+    <li>ripple_cov は「入力アダプタ → コア → 出力アダプタ」の3層（ポート＆アダプタ構造）にする。言語やカバレッジ形式の違いは入力アダプタが吸え、コアは中間表現（IR）の3種だけを扱う。</li>
+    <li>Phase 1 は、Git差分・Pythonソース・Cobertura XML を読み、リスク順の関数一覧と影響パスを CLI に出す縦の一本道。Phase 2 以降は、アダプタの追加だけで広げる。</li>
+    <li>この構成は、基本設計書（<code>RIP-BD-001</code>）、詳細設計書（<code>RIP-DD-001</code>）、CLI仕様書（<code>RIP-IF-001</code>）の草案（<code>draft</code>）に反映済み。範囲・命名・Cov「不明」の扱いは決定済みで、残りの設計判断は Issue #6 で<b>推奨による仮決定</b>にしている。</li>
+    <li>要求の IR は3種だったが、「変更行範囲」を渡す型がなかった。4つ目の入力型 <code>ChangeRange</code> を加えて解決した（6章 A-1）。</li>
+  </ul>
+  <div class="callout">この文書は判断材料（分析）で、現在の仕様の正本ではない。仕様は <code>RIP-BD-001</code>、<code>RIP-DD-001</code>、<code>RIP-IF-001</code> を正本とする。食い違う場合は、設計書を正とする。</div>
+</section>
+
+<section class="section" id="s2">
+  <h2 class="section__title">2. 構成図</h2>
+  <p>左から右へデータが流れる。コアは具体的なアダプタを知らない（REQ-N03）。点線は Phase 2 以降の追加分。</p>
+  <svg class="diagram" viewBox="0 0 900 410" role="img" aria-label="入力アダプタ3種がコアへ、コアが出力アダプタへつながる構成図。コアの中は Seed特定、逆辺BFS、Cov結合、Risk算出の順で、下にIR3種がある。">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#555" />
+      </marker>
+    </defs>
+    <text class="diagram__layer" x="10" y="20">入力アダプタ</text>
+    <text class="diagram__layer" x="330" y="20">コア（言語・形式に依存しない）</text>
+    <text class="diagram__layer" x="700" y="20">出力アダプタ</text>
+
+    <rect class="diagram__node--a" x="10" y="40" width="210" height="64" rx="8" />
+    <text class="diagram__label" x="115" y="68" text-anchor="middle">Git差分</text>
+    <text class="diagram__small" x="115" y="90" text-anchor="middle">git diff --unified=0</text>
+    <rect class="diagram__node--a" x="10" y="130" width="210" height="64" rx="8" />
+    <text class="diagram__label" x="115" y="158" text-anchor="middle">Pythonソース</text>
+    <text class="diagram__small" x="115" y="180" text-anchor="middle">ast で関数と呼び出しを抽出</text>
+    <rect class="diagram__node--a" x="10" y="220" width="210" height="64" rx="8" />
+    <text class="diagram__label" x="115" y="248" text-anchor="middle">Cobertura XML</text>
+    <text class="diagram__small" x="115" y="270" text-anchor="middle">xml.etree.ElementTree</text>
+    <rect class="diagram__node--c" x="10" y="310" width="210" height="64" rx="8" />
+    <text class="diagram__label" x="115" y="338" text-anchor="middle">2つ目の言語・形式</text>
+    <text class="diagram__small" x="115" y="360" text-anchor="middle">Phase 2（REQ-F08）</text>
+
+    <path class="diagram__edge" d="M220,72 L328,72" />
+    <text class="diagram__edge-label" x="274" y="64" text-anchor="middle">変更行範囲(※1)</text>
+    <path class="diagram__edge" d="M220,162 L328,162" />
+    <text class="diagram__edge-label" x="274" y="154" text-anchor="middle">シンボルと辺</text>
+    <path class="diagram__edge" d="M220,252 L328,252" />
+    <text class="diagram__edge-label" x="274" y="244" text-anchor="middle">行カバレッジ</text>
+    <path class="diagram__edge diagram__edge--dash" d="M220,342 L328,342" />
+
+    <rect class="diagram__node--base" x="330" y="30" width="280" height="370" rx="10" />
+    <rect class="diagram__node--white" x="350" y="50" width="240" height="50" rx="6" />
+    <text class="diagram__label" x="470" y="70" text-anchor="middle">Seed特定</text>
+    <text class="diagram__small" x="470" y="88" text-anchor="middle">変更行と重なる関数（F01）</text>
+    <rect class="diagram__node--white" x="350" y="120" width="240" height="50" rx="6" />
+    <text class="diagram__label" x="470" y="140" text-anchor="middle">逆辺BFS・影響パス</text>
+    <text class="diagram__small" x="470" y="158" text-anchor="middle">呼び出し元をたどる（F02, F05, F06）</text>
+    <rect class="diagram__node--white" x="350" y="190" width="240" height="50" rx="6" />
+    <text class="diagram__label" x="470" y="210" text-anchor="middle">Cov結合</text>
+    <text class="diagram__small" x="470" y="228" text-anchor="middle">関数ごとのカバー率（F03）</text>
+    <rect class="diagram__node--white" x="350" y="260" width="240" height="50" rx="6" />
+    <text class="diagram__label" x="470" y="280" text-anchor="middle">Risk算出・順位付け</text>
+    <text class="diagram__small" x="470" y="298" text-anchor="middle">式で採点して降順（F04）</text>
+    <rect class="diagram__node--white" x="350" y="335" width="240" height="50" rx="6" />
+    <text class="diagram__label" x="470" y="355" text-anchor="middle">IR（契約）4種</text>
+    <text class="diagram__small" x="470" y="373" text-anchor="middle">ChangeRange ほか3種（RIP-DD-001）</text>
+    <path class="diagram__edge" d="M470,100 L470,118" />
+    <path class="diagram__edge" d="M470,170 L470,188" />
+    <path class="diagram__edge" d="M470,240 L470,258" />
+
+    <rect class="diagram__node--a" x="700" y="40" width="190" height="64" rx="8" />
+    <text class="diagram__label" x="795" y="68" text-anchor="middle">CLI出力</text>
+    <text class="diagram__small" x="795" y="90" text-anchor="middle">Top-N・パス・信頼度</text>
+    <rect class="diagram__node--c" x="700" y="130" width="190" height="64" rx="8" />
+    <text class="diagram__label" x="795" y="158" text-anchor="middle">単一HTML</text>
+    <text class="diagram__small" x="795" y="180" text-anchor="middle">Phase 2（F07）</text>
+    <rect class="diagram__node--c" x="700" y="220" width="190" height="64" rx="8" />
+    <text class="diagram__label" x="795" y="248" text-anchor="middle">Markdownサマリー</text>
+    <text class="diagram__small" x="795" y="270" text-anchor="middle">Phase 3（F10）</text>
+    <path class="diagram__edge" d="M610,72 L698,72" />
+    <text class="diagram__edge-label" x="654" y="64" text-anchor="middle">順位表(※2)</text>
+    <path class="diagram__edge diagram__edge--dash" d="M610,162 L698,162" />
+    <path class="diagram__edge diagram__edge--dash" d="M610,252 L698,252" />
+  </svg>
+  <div class="legend">
+    <span class="legend__item"><span class="legend__swatch" style="background:#e6f4ea"></span>Phase 1 で作る</span>
+    <span class="legend__item"><span class="legend__swatch" style="background:#fff4e2"></span>Phase 2 以降で追加する</span>
+    <span class="legend__item"><span class="legend__swatch" style="background:#e8eef8"></span>コア</span>
+    <span class="legend__item">赤の破線: Phase 2 以降の追加分</span>
+  </div>
+  <p class="note">※1 変更行範囲（<code>ChangeRange</code>）は、要求の IR（3種）にない。4つ目の入力型として加えた（6章 A-1）。 ※2 コアが返す結果の型（<code>RiskEntry</code> の一覧と実行の要約）は、DD で定義した（6章 A-2）。</p>
+</section>
+
+<section class="section" id="s3">
+  <h2 class="section__title">3. 処理の流れ</h2>
+  <p>CLI を1回実行したときの順番。数値の例は理解のための仮の値で、仕様ではない。</p>
+  <div class="flow">
+    <div class="flow__step">
+      <div class="flow__no">1</div>
+      <div class="flow__body">
+        <div class="flow__head">入力を読み、IR に変換する <span class="badge badge--warn">A-1 は仮決定（#6）</span></div>
+        3つの入力アダプタが、それぞれの入力を共通の形に変える。Gitアダプタは差分から「どのファイルの何行目から何行目が変わったか」を取り出す。Pythonアダプタは関数とメソッドを SymbolNode に、呼び出しを DependencyEdge にする。Coberturaアダプタは行ごとの実行回数を LineCoverage にする（測っていない行は <code>null</code>）。
+        <div class="flow__src">根拠: REQ-N02, REQ-N03, 要求 4.1 の IR</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">2</div>
+      <div class="flow__body">
+        <div class="flow__head">変更された関数（Seed）を決める</div>
+        変更行範囲と関数の行範囲が重なる関数を Seed にする。例: 関数 <code>b</code> が 8〜20 行目にあり、10〜12 行目が変わったなら Seed は <code>b</code>。関数の外（import 文など）だけの変更なら Seed はない。
+        <div class="flow__src">根拠: REQ-F01</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">3</div>
+      <div class="flow__body">
+        <div class="flow__head">呼び出し元をたどり、距離 d を求める</div>
+        呼び出しの向きを逆にたどり、Seed から各関数までの最短ホップ数 d を求める。例: <code>A</code> が <code>B</code> を、<code>B</code> が <code>C</code> を呼び、<code>C</code> が変更されたなら、<code>C</code> は d=0（Seed）、<code>B</code> は d=1、<code>A</code> は d=2。再帰があっても止まり、<code>max_depth</code>（既定 5）で打ち切る。<code>direct</code> の辺だけにするか、<code>heuristic</code> も含めるかは、ここで切り替える。
+        <div class="flow__src">根拠: REQ-F02, REQ-F05</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">4</div>
+      <div class="flow__body">
+        <div class="flow__head">関数ごとのカバー率 Cov を求める <span class="badge badge--ok">決定（#5）</span></div>
+        関数の行のうち、実行できる行（<code>hits</code> が <code>null</code> でない行）に対する、実行された行の割合。例: 実行できる行が8行で2行が実行されたなら Cov = 0.25。カバレッジ情報が無い関数は <code>Cov = 0</code> として採点し、<code>cov_unknown = true</code> を付けて区別する。
+        <div class="flow__src">根拠: REQ-F03, #5 の決定 1</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step flow__step--warn">
+      <div class="flow__no">5</div>
+      <div class="flow__body">
+        <div class="flow__head">リスクを採点し、並べる <span class="badge badge--warn">同点順・FanIn は仮決定（#6）</span></div>
+        <code>Risk = 1/(d+1) × (1 − Cov) × log2(FanIn + 2)</code> を計算し、大きい順に並べる。例: d=1、Cov=0.25、FanIn=2 なら 0.5 × 0.75 × 2 = 0.75。同じ入力から必ず同じ順序になること。
+        <div class="flow__src">根拠: REQ-F04, REQ-N04</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">6</div>
+      <div class="flow__body">
+        <div class="flow__head">CLI に出す</div>
+        上位 N 件を、影響パス（例: <code>A → B → C</code>）と、<code>direct</code> / <code>heuristic</code> の区別つきで出す。解析の限界は隠さず、<code>heuristic</code> の結果は一目で分かるようにする。
+        <div class="flow__src">根拠: REQ-F06, REQ-N05, 要求 3 の出力</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="s4">
+  <h2 class="section__title">4. 部品の責務</h2>
+  <p>部品の分け方は案。要求から読み取れる責務だけを書いている。</p>
+  <table class="table">
+    <tr><th>部品</th><th>層</th><th>責務</th><th>対応要求</th><th>Phase</th></tr>
+    <tr><td>Git差分アダプタ</td><td>入力</td><td><code>git diff --unified=0</code> を実行し、ファイルごとの変更行範囲にする</td><td>F01 の入力</td><td>1</td></tr>
+    <tr><td>Pythonソースアダプタ</td><td>入力</td><td>標準ライブラリの <code>ast</code> で関数とメソッドを SymbolNode に、呼び出しを DependencyEdge にする。解決できない呼び出しは <code>heuristic</code> にする</td><td>F05, N02</td><td>1</td></tr>
+    <tr><td>Coberturaアダプタ</td><td>入力</td><td>XML を LineCoverage にする。未計測行は <code>null</code></td><td>F03, N02</td><td>1</td></tr>
+    <tr><td>Seed特定</td><td>コア</td><td>変更行範囲と SymbolNode の行範囲の重なりを判定する</td><td>F01</td><td>1</td></tr>
+    <tr><td>逆辺BFS・影響パス</td><td>コア</td><td>呼び出し元方向の幅優先探索、最短ホップ d、最短経路、<code>max_depth</code> での打ち切り、信頼度による辺の絞り込み</td><td>F02, F05, F06</td><td>1</td></tr>
+    <tr><td>Cov結合</td><td>コア</td><td>関数の行範囲に LineCoverage を結合してカバー率を出す。情報なしは <code>cov_unknown</code></td><td>F03</td><td>1</td></tr>
+    <tr><td>Risk算出・順位付け</td><td>コア</td><td>式で採点し、同点でも決まった順序で降順に並べる。式の各項も取り出せる</td><td>F04, N04</td><td>1</td></tr>
+    <tr><td>CLI出力</td><td>出力</td><td>上位 N 件、影響パス、信頼度の区別を表示する</td><td>F06, N05</td><td>1</td></tr>
+    <tr><td>単一HTML出力</td><td>出力</td><td>影響サブグラフを、外部依存なしの1ファイルに埋め込む</td><td>F07</td><td>2</td></tr>
+    <tr><td>Markdownサマリー、SQLiteキャッシュ</td><td>出力、入力</td><td>PR レビュー向けの要約。未変更ファイルの再パースを省く</td><td>F10</td><td>3</td></tr>
+  </table>
+</section>
+
+<section class="section" id="s5">
+  <h2 class="section__title">5. 拡張のしやすさ</h2>
+  <p>要求を実現するとき、どの層を変えるかの見通し。●が変更の入る層。REQ-F08 の受け入れ条件は「コアを変更せずに追加できる」こと。</p>
+  <table class="table matrix">
+    <tr><th>やりたいこと</th><th>入力アダプタ</th><th>コア</th><th>出力アダプタ</th></tr>
+    <tr><td><span class="tag tag--c">Phase 2</span>2つ目の言語パーサを足す（F08）</td><td class="matrix__on">●</td><td></td><td></td></tr>
+    <tr><td><span class="tag tag--c">Phase 2</span>2つ目のカバレッジ形式（LCOV 等）を足す（F08）</td><td class="matrix__on">●</td><td></td><td></td></tr>
+    <tr><td><span class="tag tag--c">Phase 2</span>単一HTMLを出す（F07）</td><td></td><td></td><td class="matrix__on">●</td></tr>
+    <tr><td><span class="tag tag--b">Phase 3</span>Churn・バグ修正履歴をリスクに入れる（F09）</td><td class="matrix__on">●</td><td class="matrix__on">●</td><td></td></tr>
+    <tr><td><span class="tag tag--b">Phase 3</span>SQLite キャッシュ・Markdown サマリー（F10）</td><td class="matrix__on">●</td><td></td><td class="matrix__on">●</td></tr>
+  </table>
+  <p class="note">F09 だけは、リスク式（コア）の変更が避けられない。要求も「評価で効果が確認できた場合に限り採用する」としている。F07 の HTML は影響サブグラフを描くため、コアが返す結果にサブグラフの情報が必要になる（推測。6章 A-2）。</p>
+</section>
+
+<section class="section" id="s6">
+  <h2 class="section__title">6. 決定状況と未決事項</h2>
+  <h3 class="section__sub">壁打ちで決まったこと</h3>
+  <table class="table">
+    <tr><th>Issue</th><th>内容</th><th>状態</th><th>決定</th></tr>
+    <tr><td>#1</td><td>仕様書の範囲</td><td><span class="badge badge--ok">決定</span></td><td>Phase 1 のみ。BD 1本、DD 1本、IF 1本。DS、テスト計画・評価は対象外</td></tr>
+    <tr><td>#2</td><td>要求の正本</td><td><span class="badge badge--ok">決定</span></td><td>要求一覧 #3 を正本にする。要求書（<code>docs/features/ripple_cov_requirements.md</code>）は、仕様書の完成後に削除する</td></tr>
+    <tr><td>#4</td><td>接頭辞・ファイル名</td><td><span class="badge badge--ok">決定</span></td><td>接頭辞 <code>RIP</code>。<code>RIP-BD-001_基本設計書.md</code>、<code>RIP-DD-001_詳細設計書.md</code>、<code>RIP-IF-001_CLI仕様書.md</code></td></tr>
+    <tr><td>#5</td><td>Cov「不明」の扱い</td><td><span class="badge badge--ok">決定</span> <span class="badge badge--warn">一部は仮決定</span></td><td><code>Cov = 0</code> で採点し、<code>cov_unknown</code> を付ける。<code>--exclude-unknown</code> は Phase 1 に含める（未回答のため、推奨で仮決定。#6）</td></tr>
+    <tr><td>#6</td><td>残りの設計判断（A-1〜A-4、Q5〜Q8）</td><td><span class="badge badge--warn">仮決定</span></td><td>回答は「A-3 は推奨、他は不明」。不明なものは推奨で仮決定し、3文書は <code>draft</code> で作成した。覆す場合は #6 にコメントする</td></tr>
+  </table>
+
+  <h3 class="section__sub">仮決定と未確認の事項（Issue #6）</h3>
+  <table class="table">
+    <tr><th>ID</th><th>内容</th><th>状態</th><th>条件・既定値・決める人</th></tr>
+    <tr><td>A-1</td><td><b>変更行範囲の型。</b>要求は「コアは IR の3種だけを契約とする」としつつ、F01 は変更行範囲を入力にする。3種に含まれないので、受け渡しの形を決める必要があった</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: 4つ目の入力型 <code>ChangeRange</code>（ファイル、開始行、終了行）を IR に加え、Seed 特定をコアに置く（F01 の受け入れ条件をコアだけで検証できるため）。もう一案は、Git アダプタが Seed を返す方法。覆す場合は #6 に書く</td></tr>
+    <tr><td>A-2</td><td><b>コアが返す結果の型。</b>順位表の1行に何を持つか（関数、d、Cov、FanIn、Risk、パス、信頼度、<code>cov_unknown</code>）と、HTML 用のサブグラフの持ち方</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: <code>RiskEntry</code>（関数、d、Cov、<code>cov_unknown</code>、FanIn、Risk、各項、パス、パスの信頼度）の一覧と、実行の要約（Seed、打ち切り、スキップしたファイル）。HTML 用のサブグラフは Phase 2 で追加する。定義は RIP-DD-001 の 2.4</td></tr>
+    <tr><td>A-3</td><td><b>ファイルパスの表記。</b>Git差分、Cobertura、Pythonソースで、同じファイルの書き方が異なりうる（推測）。結合できないと、Cov が全て「不明」になる</td><td><span class="badge badge--ok">決定</span></td><td>決定（ユーザー回答）: リポジトリルート相対・<code>/</code> 区切りに、各アダプタが揃える。ルート外のファイルは扱わない。<b>実際の各ツールの表記は、実装前に確認する</b>（未確認）</td></tr>
+    <tr><td>A-4</td><td><b>SymbolNode.id の作り方。</b>要求に規則がない</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: 「ファイルパス::修飾名」（例: <code>pkg/mod.py::Cls.method</code>）。同名の重複定義には <code>@開始行</code> を付ける</td></tr>
+    <tr><td>Q5</td><td>同点時の順序（F04, N04）</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: Risk 降順、d 昇順、ファイルパス昇順、修飾名昇順。Risk は小数第9位に丸めてから比べる</td></tr>
+    <tr><td>Q6</td><td>FanIn の定義。直接の呼び出し元の数か、<code>heuristic</code> の辺を含めるか</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: 直接の呼び出し元の数（重複なし、自己再帰は除く）。数える辺は <code>--edges</code> の選択に従う</td></tr>
+    <tr><td>Q7</td><td><code>max_depth</code> に達したときの出力。打ち切りを明示するか</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: 超えた先は探索せず、結果の要約に <code>truncated</code> を持たせ、CLI が注記を出す</td></tr>
+    <tr><td>Q8</td><td>CLI の引数、終了コード、出力形式</td><td><span class="badge badge--warn">仮決定</span></td><td>決定: 引数、終了コード（0、1、2、3）、出力の形を <code>RIP-IF-001</code> に記載</td></tr>
+  </table>
+</section>
+
+<section class="section" id="s7">
+  <h2 class="section__title">7. 根拠</h2>
+  <table class="table">
+    <tr><th>主張</th><th>根拠</th></tr>
+    <tr><td>3層（入力・コア・出力）にする</td><td>REQ-N03「コアはアダプタの具体実装に依存しない（ポート＆アダプタ構造）」。要求 4.1「言語・カバレッジ形式の違いはアダプタ層で吸収する」</td></tr>
+    <tr><td>Phase 1 は標準ライブラリだけで作る</td><td>REQ-N02（<code>ast</code>, <code>xml.etree.ElementTree</code>, <code>subprocess</code>）</td></tr>
+    <tr><td>アダプタの追加でコアを変えない</td><td>REQ-F08 の受け入れ条件「コア（グラフ探索・リスク算出）を変更せずに追加できる」</td></tr>
+    <tr><td>IR に変更行範囲がない</td><td>要求 4.1 の IR は SymbolNode、DependencyEdge、LineCoverage の3種だけ。F01 の要求文は「変更行範囲」を入力にしている</td></tr>
+    <tr><td>Cov 不明の扱い</td><td>#5 のコメント「決定 1」。要求 F03 は「不明として区別する」とだけ書いている</td></tr>
+    <tr><td>部品の分け方、層の割り当て</td><td>要求から読み取った案（推測）。基本設計書で確定する</td></tr>
+  </table>
+</section>
+
+<section class="section" id="s8">
+  <h2 class="section__title">8. 出典</h2>
+  <ul class="list">
+    <li>要求一覧 #3「ripple_cov 要求・機能仕様 v0.1」（GitHub Issue、確認日 2026-12-07）</li>
+    <li>壁打ち #1、#2、#4、#5（GitHub Issue、確認日 2026-12-07）</li>
+    <li><code>docs/README.md</code>（ドキュメントガバナンス）、<code>docs/features/README.md</code>（確認日 2026-12-07）</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

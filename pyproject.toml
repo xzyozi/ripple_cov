@@ -10,11 +10,14 @@ description = "Find untested functions in the blast radius of a change, using gi
 readme = "README.md"
 requires-python = ">=3.10"
 
-# 必須のパッケージ
+# 必須のパッケージ（標準ライブラリのみで動作するため空。REQ-N02）
 dependencies = [
     # 例: "requests>=2.31.0",
     # 例: "pydantic>=2.0.0"
 ]
+
+[project.scripts]
+ripple-cov = "ripple_cov.cli:main"
 
 [project.optional-dependencies]
 # 開発・テスト環境専用のパッケージ（uv sync --extra dev で導入）
@@ -102,6 +105,7 @@ exclude = [
 # ==========================================
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 python_files = ["test_*.py"]
 addopts = "-v --tb=short"
 #
