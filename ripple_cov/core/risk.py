@@ -39,16 +39,17 @@ class Candidate:
     fan_in: int
 
 
-def rank_candidates(candidates: list[Candidate], top_n: int, exclude_unknown: bool) -> list[RiskEntry]:
-    """リスクの降順に並べ、上位 top_n 件に順位を付ける。
+Scored = tuple[Candidate, Terms]
+
+
+def score_candidates(candidates: list[Candidate]) -> list[Scored]:
+    """全候補にリスクを付け、順位付けの順序（リスクの降順）に並べる。絞り込みはしない。
 
     同点は d の昇順、file の昇順、name の昇順、id の昇順。リスクは小数第9位に丸めてから比べる。
     """
     scored = [
         (candidate, compute_terms(candidate.d, candidate.coverage.cov, candidate.fan_in)) for candidate in candidates
     ]
-    if exclude_unknown:
-        scored = [(candidate, terms) for candidate, terms in scored if not candidate.coverage.cov_unknown]
     scored.sort(
         key=lambda item: (
             -round(item[1].risk, _ROUND_DIGITS),
@@ -58,6 +59,13 @@ def rank_candidates(candidates: list[Candidate], top_n: int, exclude_unknown: bo
             item[0].symbol.id,
         )
     )
+    return scored
+
+
+def build_entries(scored: list[Scored], top_n: int, exclude_unknown: bool) -> list[RiskEntry]:
+    """採点済みの候補（順位付けの順）から、上位 top_n 件に順位を付ける。"""
+    if exclude_unknown:
+        scored = [(candidate, terms) for candidate, terms in scored if not candidate.coverage.cov_unknown]
     entries: list[RiskEntry] = []
     for rank, (candidate, terms) in enumerate(scored[:top_n], start=1):
         symbol = candidate.symbol
@@ -85,3 +93,8 @@ def rank_candidates(candidates: list[Candidate], top_n: int, exclude_unknown: bo
             )
         )
     return entries
+
+
+def rank_candidates(candidates: list[Candidate], top_n: int, exclude_unknown: bool) -> list[RiskEntry]:
+    """リスクの降順に並べ、上位 top_n 件に順位を付ける。"""
+    return build_entries(score_candidates(candidates), top_n, exclude_unknown)

@@ -5,6 +5,7 @@ from __future__ import annotations
 EXIT_UNEXPECTED = 1
 EXIT_USAGE = 2
 EXIT_INPUT = 3
+EXIT_OUTPUT = 4
 
 
 class RippleError(Exception):
@@ -36,3 +37,10 @@ class InputReadError(RippleError):
 class CoverageError(RippleError):
     code = "E-004"
     exit_code = EXIT_INPUT
+
+
+class OutputError(RippleError):
+    """出力ファイル（--html）を書けない（E-008）。"""
+
+    code = "E-008"
+    exit_code = EXIT_OUTPUT

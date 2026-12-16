@@ -111,9 +111,48 @@ class RunSummary:
 
 
 @dataclass(frozen=True)
+class SubGraphNode:
+    """サブグラフのノード（RIP-DD-001 の 2.4）。順位表に載っていない関数は rank が None。"""
+
+    symbol_id: str
+    file: str
+    name: str
+    kind: SymbolKind
+    start_line: int
+    end_line: int
+    d: int
+    is_seed: bool
+    rank: int | None
+    risk: float
+    cov: float | None
+    cov_unknown: bool
+    fan_in: int
+    path: tuple[str, ...]
+    path_confidence: Confidence
+
+
+@dataclass(frozen=True)
+class SubGraphEdge:
+    """src が dst を呼ぶ辺。confidence は探索に使った辺のうち direct があれば direct。"""
+
+    src_id: str
+    dst_id: str
+    confidence: Confidence
+
+
+@dataclass(frozen=True)
+class SubGraph:
+    """順位表の各関数の影響パス上にある関数と辺（HTML に描く範囲）。"""
+
+    nodes: tuple[SubGraphNode, ...] = ()
+    edges: tuple[SubGraphEdge, ...] = ()
+
+
+@dataclass(frozen=True)
 class RunResult:
     entries: tuple[RiskEntry, ...]
     summary: RunSummary
+    subgraph: SubGraph = SubGraph()
 
 
 @dataclass(frozen=True)
@@ -128,3 +167,4 @@ class RunOptions:
     max_depth: int = 5
     edges: EdgesMode = EdgesMode.ALL
     exclude_unknown: bool = False
+    html_path: Path | None = None

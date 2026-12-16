@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ripple_cov.adapters import python_source
-from ripple_cov.adapters.cobertura import load_coverage
 from ripple_cov.adapters.git_diff import fetch_diff, parse_diff, read_diff_file, validate_base
 from ripple_cov.core.analysis import analyze
+from ripple_cov.coverage_loader import load_coverage_file
+from ripple_cov.html_report import render_html, write_html
 from ripple_cov.ir import RunOptions, RunResult
 
 
@@ -35,7 +36,7 @@ def run(options: RunOptions) -> Execution:
         diff_text = fetch_diff(options.repo_root, base)
     changes = parse_diff(diff_text)
     analysis = python_source.analyze(options.repo_root)
-    coverage = load_coverage(options.coverage_path, options.repo_root)
+    coverage = load_coverage_file(options.coverage_path, options.repo_root)
 
     result = analyze(
         changes,
@@ -48,5 +49,7 @@ def run(options: RunOptions) -> Execution:
         exclude_unknown=options.exclude_unknown,
         skipped_files=[item.path for item in analysis.skipped],
     )
+    if options.html_path is not None:
+        write_html(options.html_path, render_html(result, options))
     warnings = tuple(Diagnostic(item.code, f"{item.path}: {item.reason}") for item in analysis.skipped)
     return Execution(result, warnings)
